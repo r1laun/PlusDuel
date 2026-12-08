@@ -1,10 +1,16 @@
 package com.plusduel.mobile
 
+import android.app.Activity
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import com.google.android.gms.security.ProviderInstaller
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -59,10 +65,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.plusduel.mobile.ads.AdMobBannerBar
 import com.plusduel.mobile.ads.AdMobConfig
+import com.plusduel.mobile.ads.PostGameAdManager
 import com.plusduel.mobile.data.AppLanguage
 import com.plusduel.mobile.data.COINS_PER_ROUND_SOLVED
 import com.plusduel.mobile.data.PlayerProgressRepository
 import com.plusduel.mobile.data.PlayerProgressState
+import com.plusduel.mobile.data.ThemeMode
 import com.plusduel.mobile.engine.ActiveGameKind
 import com.plusduel.mobile.engine.BotDifficulty
 import com.plusduel.mobile.engine.EloCalculator
@@ -94,13 +102,28 @@ class MainActivity : ComponentActivity() {
     private lateinit var repository: PlayerProgressRepository
     private lateinit var soundManager: SoundManager
     private lateinit var networkClient: DuelNetworkClient
+    private lateinit var postGameAdManager: PostGameAdManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.N_MR1) {
+            runCatching {
+                ProviderInstaller.installIfNeededAsync(
+                    applicationContext,
+                    object : ProviderInstaller.ProviderInstallListener {
+                        override fun onProviderInstalled() {}
+                        override fun onProviderInstallFailed(errorCode: Int, recoveryIntent: Intent?) {}
+                    }
+                )
+            }
+        }
         repository = PlayerProgressRepository(applicationContext)
         soundManager = SoundManager(applicationContext)
-        AdMobConfig.initialize(applicationContext)
+        postGameAdManager = PostGameAdManager()
+        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+            AdMobConfig.initialize(applicationContext)
+        }
 
         networkClient = DuelNetworkClient(
             onOnlineRoundWonByMe = {
@@ -132,6 +155,27 @@ class MainActivity : ComponentActivity() {
         setContent {
             val progress by repository.stateFlow.collectAsState(initial = PlayerProgressState())
             val onlineState by networkClient.state.collectAsState()
+            val systemDark = isSystemInDarkTheme()
+            val useDark = when (progress.themeMode) {
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+                ThemeMode.SYSTEM -> systemDark
+            }
+
+            LaunchedEffect(useDark) {
+                val barStyle = if (useDark) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT
+                    )
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle
+                )
+            }
 
             LaunchedEffect(Unit) {
                 val pid = repository.ensurePlayerId()
@@ -150,11 +194,13 @@ class MainActivity : ComponentActivity() {
                 language = progress.language
             ) {
                 PlusDuelRoot(
+                    activity = this@MainActivity,
                     progress = progress,
                     onlineState = onlineState,
                     repository = repository,
                     soundManager = soundManager,
-                    networkClient = networkClient
+                    networkClient = networkClient,
+                    postGameAdManager = postGameAdManager
                 )
             }
         }
@@ -173,6 +219,13 @@ class MainActivity : ComponentActivity() {
         }
         super.onPause()
     }
+
+    override fun onDestroy() {
+        if (::postGameAdManager.isInitialized) {
+            postGameAdManager.clear()
+        }
+        super.onDestroy()
+    }
 }
 
 private enum class BottomTab {
@@ -187,20 +240,36 @@ private const val BETWEEN_ROUNDS_MS = 3200L
 
 @Composable
 private fun PlusDuelRoot(
+    activity: Activity,
     progress: PlayerProgressState,
     onlineState: com.plusduel.mobile.network.OnlineSessionState,
     repository: PlayerProgressRepository,
     soundManager: SoundManager,
-    networkClient: DuelNetworkClient
+    networkClient: DuelNetworkClient,
+    postGameAdManager: PostGameAdManager
 ) {
     val colors = PlusDuelTheme.colors
     val lang = progress.language
     val scope = rememberCoroutineScope()
 
+    var latestNickname by remember { mutableStateOf(progress.nickname) }
+    LaunchedEffect(progress.nickname, progress.playerId) {
+        if (progress.nickname.isNotBlank() || latestNickname.isBlank()) {
+            latestNickname = progress.nickname
+        }
+        if (progress.playerId.isNotBlank()) {
+            networkClient.identify(progress.playerId, progress.nickname)
+        }
+    }
+
     var currentTab by remember { mutableStateOf(BottomTab.ARENA) }
     var selectedBot by remember { mutableStateOf(BotDifficulty.GOLD) }
     var selectedSoloLevel by remember { mutableIntStateOf(2) }
     var soloIsMatchMode by remember { mutableStateOf(false) }
+
+    // Deferred post-game AdMob interstitial session tracking (never interrupts active gameplay)
+    var hintUsedInSession by remember { mutableStateOf(false) }
+    var postGameAdShownForSession by remember { mutableStateOf(false) }
 
     // Local session state (Bot Duel or Solo)
     var localGameKind by remember { mutableStateOf<ActiveGameKind?>(null) }
@@ -221,8 +290,46 @@ private fun PlusDuelRoot(
     val inLocalGame = localGameKind != null
     val inActiveGameplay = inOnlineDuel || inLocalGame
 
+    fun preloadInterstitial() {
+        postGameAdManager.preload(activity)
+    }
+
+    fun markHintUsed() {
+        hintUsedInSession = true
+        preloadInterstitial()
+    }
+
+    fun triggerPostGameAdIfNeeded() {
+        if (hintUsedInSession && !postGameAdShownForSession) {
+            postGameAdShownForSession = true
+            hintUsedInSession = false
+            postGameAdManager.showIfReady(
+                activity = activity,
+                onPauseAudio = { soundManager.appInForeground = false },
+                onResumeAudio = { soundManager.appInForeground = true }
+            )
+        } else {
+            hintUsedInSession = false
+        }
+    }
+
     LaunchedEffect(inActiveGameplay) {
         soundManager.inMenuScreen = !inActiveGameplay
+    }
+
+    LaunchedEffect(inOnlineDuel) {
+        if (inOnlineDuel) {
+            hintUsedInSession = false
+            postGameAdShownForSession = false
+            preloadInterstitial()
+        }
+    }
+
+    val activeMatchResult = if (inOnlineDuel) onlineState.matchResult else localMatchResult
+    LaunchedEffect(activeMatchResult) {
+        if (activeMatchResult != null) {
+            triggerPostGameAdIfNeeded()
+        }
     }
 
     fun cancelLocalTimers() {
@@ -418,6 +525,9 @@ private fun PlusDuelRoot(
     fun startBotDuel(bot: BotDifficulty) {
         selectedBot = bot
         cancelLocalTimers()
+        hintUsedInSession = false
+        postGameAdShownForSession = false
+        preloadInterstitial()
         localGameKind = ActiveGameKind.BOT_DUEL
         localOpponentName = "${bot.pickBotName()} (${bot.rating})"
         localMyWins = 0
@@ -434,6 +544,9 @@ private fun PlusDuelRoot(
         selectedSoloLevel = level
         soloIsMatchMode = isMatch
         cancelLocalTimers()
+        hintUsedInSession = false
+        postGameAdShownForSession = false
+        preloadInterstitial()
         localGameKind = if (isMatch) ActiveGameKind.SOLO_MATCH else ActiveGameKind.SOLO_ENDLESS
         localOpponentName = if (isMatch) {
             AppStrings.tr(lang, "Таймер (Матч)", "Clock (Match)", "Reloj", "计时挑战", "المؤقت")
@@ -512,11 +625,32 @@ private fun PlusDuelRoot(
         }
     }
 
+    fun leaveOnlineDuel() {
+        val leftMidMatch = onlineState.matchResult == null
+        networkClient.leaveMatchOrResetToLobby()
+        if (leftMidMatch) {
+            triggerPostGameAdIfNeeded()
+        } else {
+            hintUsedInSession = false
+        }
+    }
+
+    fun leaveLocalGame() {
+        val kind = localGameKind
+        val hadMatchResult = localMatchResult != null
+        exitLocalGame()
+        if (kind == ActiveGameKind.SOLO_ENDLESS || !hadMatchResult) {
+            triggerPostGameAdIfNeeded()
+        } else {
+            hintUsedInSession = false
+        }
+    }
+
     BackHandler(enabled = inActiveGameplay || onlineState.queued || currentTab != BottomTab.ARENA) {
         soundManager.playClick()
         when {
-            inOnlineDuel -> networkClient.leaveMatchOrResetToLobby()
-            inLocalGame -> exitLocalGame()
+            inOnlineDuel -> leaveOnlineDuel()
+            inLocalGame -> leaveLocalGame()
             onlineState.queued -> networkClient.cancelQueue()
             else -> currentTab = BottomTab.ARENA
         }
@@ -550,12 +684,14 @@ private fun PlusDuelRoot(
                         language = lang,
                         tileShape = progress.selectedTileShape,
                         soundManager = soundManager,
+                        hintUsedInSession = hintUsedInSession,
+                        onHintUsed = { markHintUsed() },
                         onSubmitExpression = { expr -> networkClient.submitExpression(expr) },
                         onPlayAgain = {
                             networkClient.leaveMatchOrResetToLobby()
-                            networkClient.joinQuickPlay(progress.nickname, progress.playerId)
+                            networkClient.joinQuickPlay(latestNickname, progress.playerId)
                         },
-                        onLeave = { networkClient.leaveMatchOrResetToLobby() }
+                        onLeave = { leaveOnlineDuel() }
                     )
                 }
 
@@ -576,6 +712,8 @@ private fun PlusDuelRoot(
                         language = lang,
                         tileShape = progress.selectedTileShape,
                         soundManager = soundManager,
+                        hintUsedInSession = hintUsedInSession,
+                        onHintUsed = { markHintUsed() },
                         onSubmitExpression = { expr -> handleLocalPlayerValidSubmit(expr) },
                         onPlayAgain = {
                             if (kind == ActiveGameKind.BOT_DUEL) {
@@ -584,7 +722,7 @@ private fun PlusDuelRoot(
                                 startSoloSession(soloIsMatchMode, selectedSoloLevel)
                             }
                         },
-                        onLeave = { exitLocalGame() }
+                        onLeave = { leaveLocalGame() }
                     )
                 }
 
@@ -606,18 +744,22 @@ private fun PlusDuelRoot(
                                 selectedBot = selectedBot,
                                 onSelectBot = { selectedBot = it },
                                 onNicknameChange = { newName ->
+                                    latestNickname = newName
                                     scope.launch { repository.setNickname(newName) }
+                                    if (progress.playerId.isNotBlank()) {
+                                        networkClient.identify(progress.playerId, newName)
+                                    }
                                 },
                                 onQuickPlayOnline = {
-                                    networkClient.joinQuickPlay(progress.nickname, progress.playerId)
+                                    networkClient.joinQuickPlay(latestNickname, progress.playerId)
                                 },
                                 onStartBotDuel = { bot -> startBotDuel(bot) },
                                 onCreatePrivateRoom = {
-                                    networkClient.createPrivateRoom(progress.nickname, progress.playerId)
+                                    networkClient.createPrivateRoom(latestNickname, progress.playerId)
                                 },
                                 onJoinPrivateRoom = { code ->
                                     networkClient.joinPrivateRoom(
-                                        name = progress.nickname,
+                                        name = latestNickname,
                                         code = code,
                                         playerId = progress.playerId,
                                         onJoinFailed = { }
@@ -649,7 +791,7 @@ private fun PlusDuelRoot(
                             BottomTab.RANKINGS -> RankingsScreen(
                                 progress = progress,
                                 onlineState = onlineState,
-                                onRefreshRankings = { networkClient.refreshRankings(progress.playerId) },
+                                onRefreshRankings = { networkClient.refreshRankings(progress.playerId, latestNickname) },
                                 onClickSound = { soundManager.playClick() }
                             )
 
@@ -691,7 +833,7 @@ private fun PlusDuelRoot(
                     }
                     currentTab = tab
                     if (tab == BottomTab.RANKINGS) {
-                        networkClient.refreshRankings(progress.playerId)
+                        networkClient.refreshRankings(progress.playerId, latestNickname)
                     }
                 }
             )

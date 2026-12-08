@@ -15,6 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -71,6 +72,7 @@ class SoundManager(private val context: Context) {
     var hapticsEnabled: Boolean = true
 
     private var musicJob: Job? = null
+    private val sfxSemaphore = Semaphore(permits = 4)
     private var keyPitchStep = 0
     private val pentatonicKeyFreqs = doubleArrayOf(523.25, 587.33, 659.25, 783.99, 659.25, 587.33)
 
@@ -98,65 +100,53 @@ class SoundManager(private val context: Context) {
         val shouldTurnOn = musicEnabled && appInForeground
         if (shouldTurnOn) {
             if (musicJob?.isActive != true) {
-                musicJob = scope.launch {
-                    val sampleRate = 32000
+                musicJob = scope.launch(Dispatchers.IO) {
+                    val sampleRate = 44100
                     val buffer = renderNotesToPcm(ambientMelodyPhrase, sampleRate, smoothLoopEdges = true)
-                    val byteCount = buffer.size * 2
+                    val chunkSamples = 1764 // ~40ms at 44.1kHz
                     var currentGain = 0f
 
                     while (isActive && musicEnabled && appInForeground) {
                         var track: AudioTrack? = null
                         try {
-                            track = AudioTrack.Builder()
-                                .setAudioAttributes(
-                                    AudioAttributes.Builder()
-                                        .setUsage(AudioAttributes.USAGE_GAME)
-                                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                                        .build()
-                                )
-                                .setAudioFormat(
-                                    AudioFormat.Builder()
-                                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                                        .setSampleRate(sampleRate)
-                                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                                        .build()
-                                )
-                                .setBufferSizeInBytes(
-                                    byteCount.coerceAtLeast(
-                                        AudioTrack.getMinBufferSize(
-                                            sampleRate,
-                                            AudioFormat.CHANNEL_OUT_MONO,
-                                            AudioFormat.ENCODING_PCM_16BIT
-                                        )
-                                    )
-                                )
-                                .setTransferMode(AudioTrack.MODE_STATIC)
-                                .build()
+                            track = buildAudioTrack(
+                                sampleRate = sampleRate,
+                                requestedBufferBytes = chunkSamples * 4,
+                                contentType = AudioAttributes.CONTENT_TYPE_MUSIC,
+                                transferMode = AudioTrack.MODE_STREAM
+                            )
+                            if (track.state != AudioTrack.STATE_INITIALIZED) {
+                                delay(1000L)
+                                continue
+                            }
 
-                            track.write(buffer, 0, buffer.size)
-                            track.setVolume(currentGain)
+                            runCatching { track.setVolume(currentGain) }
                             track.play()
 
-                            val totalMs = (buffer.size.toLong() * 1000L) / sampleRate
-                            var waited = 0L
-                            val stepMs = 40L
-                            while (waited < totalMs && isActive && musicEnabled && appInForeground) {
+                            var offset = 0
+                            while (offset < buffer.size && isActive && musicEnabled && appInForeground) {
                                 val targetGain = if (inMenuScreen) 1.0f else 0.0f
                                 if (currentGain != targetGain) {
                                     val delta = if (targetGain > currentGain) 0.06f else -0.07f
                                     currentGain = (currentGain + delta).coerceIn(0.0f, 1.0f)
                                     runCatching { track.setVolume(currentGain) }
                                 }
-                                delay(stepMs)
-                                waited += stepMs
+                                val count = minOf(chunkSamples, buffer.size - offset)
+                                val written = track.write(buffer, offset, count)
+                                if (written <= 0) break
+                                offset += written
                             }
                         } catch (_: Throwable) {
                             delay(1000L)
                         } finally {
                             runCatching {
-                                track?.stop()
-                                track?.release()
+                                if (track?.state == AudioTrack.STATE_INITIALIZED) {
+                                    track.pause()
+                                    track.flush()
+                                    track.stop()
+                                }
                             }
+                            runCatching { track?.release() }
                         }
                     }
                 }
@@ -351,57 +341,84 @@ class SoundManager(private val context: Context) {
         return out
     }
 
+    private fun buildAudioTrack(
+        sampleRate: Int,
+        requestedBufferBytes: Int,
+        contentType: Int,
+        transferMode: Int
+    ): AudioTrack {
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(contentType)
+            .build()
+        val format = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(sampleRate)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+            .build()
+        val rawMinBuf = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        )
+        val fallbackMinBuf = if (transferMode == AudioTrack.MODE_STREAM) 4096 else 2048
+        val minBuf = if (rawMinBuf > 0) rawMinBuf else fallbackMinBuf
+        val bufferSize = requestedBufferBytes.coerceAtLeast(minBuf)
+
+        return AudioTrack.Builder()
+            .setAudioAttributes(attributes)
+            .setAudioFormat(format)
+            .setBufferSizeInBytes(bufferSize)
+            .setTransferMode(transferMode)
+            .build()
+    }
+
     private fun playSequence(notes: List<Note>) {
         if (!soundEnabled || notes.isEmpty()) return
+        if (!sfxSemaphore.tryAcquire()) return
         scope.launch {
-            runCatching {
-                val sampleRate = 32000
+            var track: AudioTrack? = null
+            try {
+                val sampleRate = 44100
                 val buffer = renderNotesToPcm(notes, sampleRate)
                 val totalDuration = buffer.size.toDouble() / sampleRate
                 val byteCount = buffer.size * 2
-                val track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setBufferSizeInBytes(
-                        byteCount.coerceAtLeast(
-                            AudioTrack.getMinBufferSize(
-                                sampleRate,
-                                AudioFormat.CHANNEL_OUT_MONO,
-                                AudioFormat.ENCODING_PCM_16BIT
-                            )
-                        )
-                    )
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .build()
+                track = buildAudioTrack(
+                    sampleRate = sampleRate,
+                    requestedBufferBytes = byteCount,
+                    contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION,
+                    transferMode = AudioTrack.MODE_STATIC
+                )
+                if (track.state != AudioTrack.STATE_INITIALIZED) return@launch
 
-                track.write(buffer, 0, buffer.size)
+                val written = track.write(buffer, 0, buffer.size)
+                if (written <= 0) return@launch
                 track.play()
-                Thread.sleep((totalDuration * 1000).toLong() + 45L)
-                track.release()
+                delay((totalDuration * 1000).toLong() + 45L)
+            } catch (_: Throwable) {
+                // Ignore transient audio playback failures on older or MIUI devices
+            } finally {
+                runCatching {
+                    if (track?.state == AudioTrack.STATE_INITIALIZED) {
+                        track.stop()
+                    }
+                }
+                runCatching { track?.release() }
+                sfxSemaphore.release()
             }
         }
     }
 
     private fun getVibrator(): Vibrator? {
         return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
                 vm?.defaultVibrator
             } else {
                 @Suppress("DEPRECATION")
                 context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             }
+            vibrator?.takeIf { it.hasVibrator() }
         }.getOrNull()
     }
 
@@ -418,23 +435,24 @@ class SoundManager(private val context: Context) {
         }
     }
 
-    private fun vibrateError() {
+    private fun vibrateWaveform(pattern: LongArray) {
         if (!hapticsEnabled) return
         runCatching {
             val v = getVibrator() ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 28, 40, 38), -1))
+                v.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            } else {
+                @Suppress("DEPRECATION")
+                v.vibrate(pattern, -1)
             }
         }
     }
 
+    private fun vibrateError() {
+        vibrateWaveform(longArrayOf(0, 28, 40, 38))
+    }
+
     private fun vibrateSuccess() {
-        if (!hapticsEnabled) return
-        runCatching {
-            val v = getVibrator() ?: return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 18, 35, 30), -1))
-            }
-        }
+        vibrateWaveform(longArrayOf(0, 18, 35, 30))
     }
 }

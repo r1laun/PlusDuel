@@ -16,20 +16,12 @@ class BigFraction private constructor(
 
     fun toLongOrNull(): Long? {
         if (!isExactInteger) return null
-        return try {
-            num.longValueExact()
-        } catch (_: ArithmeticException) {
-            null
-        }
+        return if (num >= MIN_LONG_BI && num <= MAX_LONG_BI) num.toLong() else null
     }
 
     fun toIntOrNull(): Int? {
         if (!isExactInteger) return null
-        return try {
-            num.intValueExact()
-        } catch (_: ArithmeticException) {
-            null
-        }
+        return if (num >= MIN_INT_BI && num <= MAX_INT_BI) num.toInt() else null
     }
 
     fun toDisplayString(): String {
@@ -120,6 +112,12 @@ class BigFraction private constructor(
         private const val MAX_FACTORIAL = 200
         private const val MAX_EXPONENT = 32
 
+        private val TWO: BigInteger = BigInteger.valueOf(2L)
+        private val MIN_INT_BI: BigInteger = BigInteger.valueOf(Int.MIN_VALUE.toLong())
+        private val MAX_INT_BI: BigInteger = BigInteger.valueOf(Int.MAX_VALUE.toLong())
+        private val MIN_LONG_BI: BigInteger = BigInteger.valueOf(Long.MIN_VALUE)
+        private val MAX_LONG_BI: BigInteger = BigInteger.valueOf(Long.MAX_VALUE)
+
         val ZERO = BigFraction(BigInteger.ZERO, BigInteger.ONE)
         val ONE = BigFraction(BigInteger.ONE, BigInteger.ONE)
 
@@ -149,7 +147,7 @@ class BigFraction private constructor(
         }
 
         private fun isqrt(n: BigInteger): BigInteger {
-            if (n < BigInteger.TWO) return n
+            if (n < TWO) return n
             var x = BigInteger.ONE.shiftLeft((n.bitLength() + 1) / 2)
             var y = x.add(n.divide(x)).shiftRight(1)
             while (y < x) {

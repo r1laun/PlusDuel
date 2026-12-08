@@ -159,7 +159,9 @@ class PlayerProgressRepository(private val context: Context) {
     }
 
     suspend fun setNickname(name: String) {
-        val cleaned = name.trim().take(20)
+        val cleaned = name
+            .filter { it != '\n' && it != '\r' && !it.isISOControl() }
+            .take(20)
         context.dataStore.edit { it[Keys.NICKNAME] = cleaned }
     }
 

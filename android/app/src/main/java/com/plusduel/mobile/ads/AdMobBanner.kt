@@ -32,6 +32,7 @@ import com.plusduel.mobile.ui.theme.PlusDuelTheme
 
 object AdMobConfig {
     const val BANNER_AD_UNIT_ID = "ca-app-pub-9759510127182695/7697756024"
+    const val INTERSTITIAL_AD_UNIT_ID = "ca-app-pub-9759510127182695/1367625708"
 
     fun initialize(context: Context) {
         runCatching {
@@ -52,30 +53,32 @@ fun AdMobBannerBar(
     var adLoaded by remember { mutableStateOf(false) }
 
     val adView = remember(context, screenWidthDp) {
-        AdView(context).apply {
-            adUnitId = AdMobConfig.BANNER_AD_UNIT_ID
-            val adSize = runCatching {
-                AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, screenWidthDp)
-            }.getOrDefault(AdSize.BANNER)
-            setAdSize(adSize)
-            adListener = object : AdListener() {
-                override fun onAdLoaded() {
-                    adLoaded = true
-                }
+        runCatching {
+            AdView(context).apply {
+                adUnitId = AdMobConfig.BANNER_AD_UNIT_ID
+                val adSize = runCatching {
+                    AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, screenWidthDp)
+                }.getOrDefault(AdSize.BANNER)
+                setAdSize(adSize)
+                adListener = object : AdListener() {
+                    override fun onAdLoaded() {
+                        adLoaded = true
+                    }
 
-                override fun onAdFailedToLoad(error: LoadAdError) {
-                    adLoaded = false
+                    override fun onAdFailedToLoad(error: LoadAdError) {
+                        adLoaded = false
+                    }
+                }
+                runCatching {
+                    loadAd(AdRequest.Builder().build())
                 }
             }
-            runCatching {
-                loadAd(AdRequest.Builder().build())
-            }
-        }
+        }.getOrNull()
     }
 
     DisposableEffect(adView) {
         onDispose {
-            runCatching { adView.destroy() }
+            runCatching { adView?.destroy() }
         }
     }
 
@@ -96,9 +99,11 @@ fun AdMobBannerBar(
                 fontSize = 11.sp
             )
         }
-        AndroidView(
-            modifier = Modifier.fillMaxWidth(),
-            factory = { adView }
-        )
+        if (adView != null) {
+            AndroidView(
+                modifier = Modifier.fillMaxWidth(),
+                factory = { adView }
+            )
+        }
     }
 }

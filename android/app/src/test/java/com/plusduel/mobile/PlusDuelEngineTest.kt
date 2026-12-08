@@ -1,5 +1,6 @@
 package com.plusduel.mobile
 
+import com.plusduel.mobile.data.AppLanguage
 import com.plusduel.mobile.engine.BigFraction
 import com.plusduel.mobile.engine.BotDifficulty
 import com.plusduel.mobile.engine.EloCalculator
@@ -8,9 +9,12 @@ import com.plusduel.mobile.engine.RoundGenerator
 import com.plusduel.mobile.engine.ValidationErrorCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.math.BigInteger
 import kotlin.random.Random
 
 class PlusDuelEngineTest {
@@ -23,6 +27,25 @@ class PlusDuelEngineTest {
         assertNotNull(sum)
         assertTrue(sum!!.isExactInteger)
         assertEquals(1, sum.toIntOrNull())
+    }
+
+    @Test
+    fun bigFraction_exactBoundsAndSqrtCompatibility() {
+        val maxInt = BigFraction.ofBigInteger(BigInteger.valueOf(Int.MAX_VALUE.toLong()))!!
+        assertEquals(Int.MAX_VALUE, maxInt.toIntOrNull())
+        val overInt = BigFraction.ofBigInteger(BigInteger.valueOf(Int.MAX_VALUE.toLong() + 1L))!!
+        assertNull(overInt.toIntOrNull())
+        assertEquals(Int.MAX_VALUE.toLong() + 1L, overInt.toLongOrNull())
+
+        val maxLong = BigFraction.ofBigInteger(BigInteger.valueOf(Long.MAX_VALUE))!!
+        assertEquals(Long.MAX_VALUE, maxLong.toLongOrNull())
+        val overLong = BigFraction.ofBigInteger(BigInteger.valueOf(Long.MAX_VALUE).add(BigInteger.ONE))!!
+        assertNull(overLong.toLongOrNull())
+
+        assertEquals(BigFraction.of(0), BigFraction.of(0).sqrtExact())
+        assertEquals(BigFraction.of(1), BigFraction.of(1).sqrtExact())
+        assertNull(BigFraction.of(2).sqrtExact())
+        assertEquals(BigFraction.of(12), BigFraction.of(144).sqrtExact())
     }
 
     @Test
@@ -95,6 +118,70 @@ class PlusDuelEngineTest {
             if (delay != null) {
                 assertTrue(delay in 5_000L..89_200L)
             }
+        }
+    }
+
+    @Test
+    fun roundGenerator_solveForHint_handlesArithmeticConcatSqrtAndFactorial() {
+        // Basic arithmetic + concatenation
+        val concatDigits = listOf(1, 2, 3)
+        val concatSol = RoundGenerator.solveForHint(concatDigits, 15)
+        assertNotNull(concatSol)
+        assertTrue(ExpressionValidator.validateExpression(concatSol!!, concatDigits, 15).valid)
+
+        // Unary factorial puzzle: 4! + 3 = 27 (impossible without ! or concatenation -> wait 43 or 34; 4!+5 = 29 where 45/54/4+5=9/4*5=20/5-4=1)
+        val factDigits = listOf(4, 5)
+        val factSol = RoundGenerator.solveForHint(factDigits, 29)
+        assertNotNull(factSol)
+        assertTrue(ExpressionValidator.validateExpression(factSol!!, factDigits, 29).valid)
+
+        // Unary sqrt puzzle: √9! = 6
+        val sqrtFactDigits = listOf(9)
+        val sqrtFactSol = RoundGenerator.solveForHint(sqrtFactDigits, 6)
+        assertNotNull(sqrtFactSol)
+        assertTrue(ExpressionValidator.validateExpression(sqrtFactSol!!, sqrtFactDigits, 6).valid)
+
+        // Unary puzzle requiring √9! + 5 = 11 (unsolvable with binary ops alone)
+        val unaryOnlyDigits = listOf(9, 5)
+        val unaryOnlySol = RoundGenerator.solveForHint(unaryOnlyDigits, 11)
+        assertNotNull(unaryOnlySol)
+        assertTrue(ExpressionValidator.validateExpression(unaryOnlySol!!, unaryOnlyDigits, 11).valid)
+
+        // Nested intermediate unary puzzle: (1+3)! + 2 = 26 -> wait 13*2=26; try √(4+5) + 7 = 10 -> 4+5+7=16;
+        // (2+3)! - 1 = 119 (impossible via leaf-only factorial since 2!=2, 3!=6)
+        val nestedDigits = listOf(2, 3, 1)
+        val nestedSol = RoundGenerator.solveForHint(nestedDigits, 119)
+        assertNotNull(nestedSol)
+        assertTrue(ExpressionValidator.validateExpression(nestedSol!!, nestedDigits, 119).valid)
+    }
+
+    @Test
+    fun roundGenerator_buildSmartHint_progressesAcrossStepsAndLanguages() {
+        // 3-literal expression matches shared/src/generator.ts progressive masking
+        val step1 = RoundGenerator.buildSmartHint("5*(3+2)", 1)
+        val step2 = RoundGenerator.buildSmartHint("5*(3+2)", 2)
+        assertEquals("5×(?+?)", step1)
+        assertEquals("5×(3+?)", step2)
+        assertNotEquals(step1, step2)
+
+        // 2-literal expression stays distinct between step 1 and step 2
+        val twoLit1 = RoundGenerator.buildSmartHint("23+4!", 1)
+        val twoLit2 = RoundGenerator.buildSmartHint("23+4!", 2)
+        assertEquals("??+?!", twoLit1)
+        assertEquals("23+?!", twoLit2)
+        assertNotEquals(twoLit1, twoLit2)
+
+        // 1-literal expression masks in step 1
+        val oneLit1 = RoundGenerator.buildSmartHint("√9!", 1)
+        assertEquals("√?!", oneLit1)
+
+        // All 5 languages format cleanly
+        for (lang in AppLanguage.entries) {
+            val localized1 = RoundGenerator.buildSmartHint("5*(3+2)", 1, lang, 25)
+            val localized2 = RoundGenerator.buildSmartHint("5*(3+2)", 2, lang, 25)
+            assertTrue(localized1.contains("5×(?+?)"))
+            assertTrue(localized2.contains("5×(3+?)"))
+            assertTrue(localized2.contains("= 25"))
         }
     }
 }

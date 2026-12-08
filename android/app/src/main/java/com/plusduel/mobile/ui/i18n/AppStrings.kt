@@ -64,6 +64,15 @@ object AppStrings {
         "الأرقام المستخدمة: $used من $total"
     )
 
+    fun digitsUsedCompact(lang: AppLanguage, used: Int, total: Int) = tr(
+        lang,
+        "Цифры $used/$total",
+        "Digits $used/$total",
+        "Dígitos $used/$total",
+        "数字 $used/$total",
+        "الأرقام $used/$total"
+    )
+
     fun readyToSubmitBanner(lang: AppLanguage) = tr(
         lang,
         "Цель собрана — нажмите Готово",
@@ -93,6 +102,79 @@ object AppStrings {
 
     fun clearBtn(lang: AppLanguage) = tr(lang, "Сброс", "Clear", "Borrar", "清空", "مسح")
     fun submitBtn(lang: AppLanguage) = tr(lang, "Готово", "Submit", "Enviar", "提交", "إرسال")
+
+    fun hintBtn(lang: AppLanguage) = tr(lang, "Подсказка", "Hint", "Pista", "提示", "تلميح")
+
+    fun hintSearching(lang: AppLanguage) = tr(
+        lang,
+        "Поиск подсказки...",
+        "Finding hint...",
+        "Buscando pista...",
+        "正在寻找提示...",
+        "جارٍ البحث عن تلميح..."
+    )
+
+    fun hintUnavailable(lang: AppLanguage) = tr(
+        lang,
+        "Подсказка недоступна",
+        "Hint unavailable",
+        "Pista no disponible",
+        "暂无提示",
+        "التلميح غير متاح"
+    )
+
+    fun smartHintLabel(
+        lang: AppLanguage,
+        step: Int,
+        pattern: String,
+        target: Int? = null
+    ): String {
+        val suffix = if (step >= 2 && target != null) " = $target" else ""
+        return tr(
+            lang,
+            "Подсказка $step/2: $pattern$suffix",
+            "Hint $step/2: $pattern$suffix",
+            "Pista $step/2: $pattern$suffix",
+            "提示 $step/2: $pattern$suffix",
+            "تلميح $step/2: $pattern$suffix"
+        )
+    }
+
+    fun hintStepMeta(lang: AppLanguage, step: Int) = tr(
+        lang,
+        "Шаг $step/2 · реклама после игры",
+        "Step $step/2 · ad after game",
+        "Paso $step/2 · anuncio al final",
+        "提示 $step/2 · 局后展示广告",
+        "خطوة $step/2 · إعلان بعد اللعب"
+    )
+
+    fun hintMoreCta(lang: AppLanguage) = tr(
+        lang,
+        "Ещё →",
+        "More →",
+        "Más →",
+        "更多 →",
+        "المزيد →"
+    )
+
+    fun hintAdAfterGameNote(lang: AppLanguage) = tr(
+        lang,
+        "Подсказка активна · реклама после игры",
+        "Hint active · ad after game",
+        "Pista activa · anuncio tras partida",
+        "已启用提示 · 局后展示广告",
+        "التلميح نشط · إعلان بعد اللعب"
+    )
+
+    fun adAfterGameBadge(lang: AppLanguage) = tr(
+        lang,
+        "Реклама после игры",
+        "Ad after game",
+        "Anuncio al final",
+        "局后广告",
+        "إعلان بعد اللعب"
+    )
 
     fun validationError(
         lang: AppLanguage,

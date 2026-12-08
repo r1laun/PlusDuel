@@ -51,14 +51,48 @@ class DuelNetworkClient(
 
     private var socket: Socket? = null
     private var lastPlayerId: String = ""
+    private var lastPlayerName: String = ""
 
-    fun connect(playerId: String = lastPlayerId) {
+    private fun sanitizeName(raw: String): String {
+        return raw
+            .filter { it != '\n' && it != '\r' && !it.isISOControl() }
+            .trim()
+            .take(20)
+    }
+
+    private fun emitIdentify(s: Socket? = socket) {
+        val target = s ?: return
+        if (!target.connected()) return
+        if (lastPlayerId.isBlank() && lastPlayerName.isBlank()) return
+        val payload = JSONObject().apply {
+            if (lastPlayerId.isNotBlank()) put("playerId", lastPlayerId)
+            if (lastPlayerName.isNotBlank()) put("name", lastPlayerName)
+        }
+        target.emit("player:identify", payload)
+    }
+
+    fun identify(playerId: String = lastPlayerId, name: String = lastPlayerName) {
+        if (playerId.isNotBlank()) lastPlayerId = playerId
+        val cleanName = sanitizeName(name)
+        lastPlayerName = cleanName
+        emitIdentify()
+    }
+
+    fun connect(playerId: String = lastPlayerId, playerName: String = lastPlayerName) {
         if (playerId.isNotBlank()) {
             lastPlayerId = playerId
         }
+        val cleanName = sanitizeName(playerName)
+        if (cleanName.isNotBlank()) {
+            lastPlayerName = cleanName
+        }
         val existing = socket
         if (existing != null) {
-            if (!existing.connected()) existing.connect()
+            if (!existing.connected()) {
+                existing.connect()
+            } else {
+                emitIdentify(existing)
+            }
             return
         }
 
@@ -81,6 +115,7 @@ class DuelNetworkClient(
     private fun registerListeners(s: Socket) {
         s.on(Socket.EVENT_CONNECT) {
             _state.value = _state.value.copy(connected = true, errorBanner = "")
+            emitIdentify(s)
             refreshRankings()
         }
 
@@ -244,10 +279,13 @@ class DuelNetworkClient(
         }
     }
 
-    fun refreshRankings(playerId: String = lastPlayerId) {
+    fun refreshRankings(playerId: String = lastPlayerId, name: String = lastPlayerName) {
         if (playerId.isNotBlank()) lastPlayerId = playerId
+        val cleanName = sanitizeName(name)
+        if (cleanName.isNotBlank()) lastPlayerName = cleanName
         val s = socket ?: return
         if (!s.connected()) return
+        emitIdentify(s)
         s.emit("rankings:get", Ack { ackArgs ->
             val obj = ackArgs.firstOrNull() as? JSONObject ?: return@Ack
             val topArr = obj.optJSONArray("top") ?: JSONArray()
@@ -283,11 +321,14 @@ class DuelNetworkClient(
     }
 
     fun joinQuickPlay(name: String, playerId: String) {
-        lastPlayerId = playerId
-        connect(playerId)
+        val effectivePlayerId = playerId.ifBlank { lastPlayerId }
+        val cleanName = sanitizeName(name)
+        if (effectivePlayerId.isNotBlank()) lastPlayerId = effectivePlayerId
+        lastPlayerName = cleanName
+        connect(effectivePlayerId, cleanName)
         val payload = JSONObject().apply {
-            put("name", name.trim())
-            put("playerId", playerId)
+            put("name", cleanName)
+            put("playerId", effectivePlayerId)
         }
         _state.value = _state.value.copy(
             queued = true,
@@ -299,10 +340,14 @@ class DuelNetworkClient(
     }
 
     fun createPrivateRoom(name: String, playerId: String) {
-        lastPlayerId = playerId
-        connect(playerId)
+        val effectivePlayerId = playerId.ifBlank { lastPlayerId }
+        val cleanName = sanitizeName(name)
+        if (effectivePlayerId.isNotBlank()) lastPlayerId = effectivePlayerId
+        lastPlayerName = cleanName
+        connect(effectivePlayerId, cleanName)
         val payload = JSONObject().apply {
-            put("name", name.trim())
+            put("name", cleanName)
+            put("playerId", effectivePlayerId)
         }
         _state.value = _state.value.copy(
             queued = true,
@@ -324,12 +369,16 @@ class DuelNetworkClient(
     }
 
     fun joinPrivateRoom(name: String, code: String, playerId: String, onJoinFailed: (String) -> Unit) {
-        lastPlayerId = playerId
-        connect(playerId)
+        val effectivePlayerId = playerId.ifBlank { lastPlayerId }
+        val cleanName = sanitizeName(name)
+        if (effectivePlayerId.isNotBlank()) lastPlayerId = effectivePlayerId
+        lastPlayerName = cleanName
+        connect(effectivePlayerId, cleanName)
         val cleanCode = code.trim().uppercase()
         val payload = JSONObject().apply {
-            put("name", name.trim())
+            put("name", cleanName)
             put("code", cleanCode)
+            put("playerId", effectivePlayerId)
         }
         _state.value = _state.value.copy(
             queued = true,

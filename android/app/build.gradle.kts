@@ -12,8 +12,8 @@ android {
         applicationId = "com.onrender.plusduel.twa"
         minSdk = 24
         targetSdk = 36
-        versionCode = 7
-        versionName = "2.0.4"
+        versionCode = 8
+        versionName = "2.0.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {

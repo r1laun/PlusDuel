@@ -1,40 +1,87 @@
-PlusDuel — Real-time 1v1 Math Duel
-====================================
+PlusDuel: Google Play ASO Store Listing (EN & RU)
+===================================================
 Package: com.onrender.plusduel.twa
-Website / TWA origin: https://plusduel.onrender.com/
-Privacy Policy URL (для Console): https://plusduel.onrender.com/privacy.html
-Category: Game > Puzzle | Free, no ads | English (default) + RU/ES/AR/ZH in-app
+Website: https://r1laun.github.io/
+Privacy Policy URL: https://r1laun.github.io/plusduel-privacy.html
+Delete Data URL: https://r1laun.github.io/plusduel-delete.html
+app-ads.txt URL: https://r1laun.github.io/app-ads.txt
+Category: Game > Puzzle
+Languages in-app: EN (default), RU, ES, ZH, AR
 
-SHORT DESCRIPTION (max 80 chars, EN)
-------------------------------------
-1v1 math duels: build the target from every digit. Faster wins!
+===================================================
+ENGLISH (en-US)
+===================================================
 
-FULL DESCRIPTION (EN) — вставь в Store listing
-----------------------------------------------
-PlusDuel is a real-time 1v1 math duel. Each round deals a target number and a set of digits. Build an expression equal to the target using EVERY digit exactly once. First correct answer wins the round — sudden death.
+APP NAME (29 / 30 chars):
+PlusDuel: 1v1 Math Brain Game
 
-HOW IT PLAYS
-• Target + digits every round
-• Operators: + − × ÷ ( ) ^ √ !, concatenation allowed (2 3 → 23)
-• Exact math, no floats — every digit used exactly once
-• Best-of-5 match: speed + difficulty score
-• See the winning expression after every round and learn
+SHORT DESCRIPTION (79 / 80 chars):
+Fast mental math & number puzzle! Duel friends online or train offline vs bots.
 
-MODES
-• Quick Play 1v1 — live online matchmaking
-• Smart Bot Duels — 4 difficulty tiers (Novice to Grandmaster), works offline
-• Private Rooms — share a room code to duel a friend
-• Solo Arena — Endless Training & Best-of-5 timed matches across 6 difficulty tiers
+FULL DESCRIPTION:
+PlusDuel is a 1v1 mental math and number puzzle game played against real opponents, friends, or offline bots.
 
-FEATURES
-• Live intermediate expression preview & exact rational arithmetic
-• Elo rating ladder (Novice, Club, Gold, Platinum, Diamond, Master, Grandmaster)
-• Style Shop — unlock 6 accent color palettes and 3 keypad tile shapes with coins earned from victories
-• Warm acoustic sound engine, haptic feedback, Paper & Carbon themes, and 5 languages (EN, RU, ES, ZH, AR)
+Each round deals both players the same target number and a small set of digits. Use every digit once with math operators to hit the exact target. Whoever submits a valid expression first wins the round. Matches last about two minutes, so you can jump into a quick brain workout or a competitive arithmetic duel anytime.
 
-Fair, fast, competitive arithmetic. Can you out-calculate your opponent?
+How it works
+• Build an expression equal to the target using every issued digit once.
+• Combine digits (like turning 2 and 3 into 23) and use +, -, ×, ÷, parentheses, powers (^), square roots (√), and factorials (!).
+• All calculations use exact rational math with no rounding, and a live preview updates as you tap.
+• Best of 5 matches score both your speed and the round difficulty.
+• Stuck on a tough round? Open a 2-step hint without pausing or interrupting the match timer.
 
-CONTACT (замени на свой перед релизом)
---------------------------------------
+Game modes
+• Quick Play 1v1: Match online with players worldwide and climb the Elo rating ladder.
+• Private Rooms: Share a short room code to challenge a friend head to head.
+• Smart Bot Duels: Play offline against 4 AI difficulty tiers (Novice, Gold, Master, Grandmaster).
+• Solo Practice: Train offline in Endless Mode or Best of 5 timed matches across 6 difficulty levels.
+
+Ratings and customization
+• Climb through Elo ranks: Novice, Club, Gold, Platinum, Diamond, Master, and Grandmaster.
+• Review the winning solution after every round to pick up faster mental calculation tricks.
+• Earn coins from matches to unlock 6 accent color palettes and 3 keypad tile shapes in the Style Shop.
+• Switch between the light Paper theme and dark Carbon theme, with acoustic tap sounds, optional haptics, and 5 languages (English, Russian, Spanish, Chinese, and Arabic).
+
+Download PlusDuel and test your mental arithmetic in your first 1v1 math duel.
+
+===================================================
+RUSSIAN (ru-RU)
+===================================================
+
+НАЗВАНИЕ ПРИЛОЖЕНИЯ (29 / 30 симв.):
+PlusDuel: Математическая игра
+
+КОРОТКОЕ ОПИСАНИЕ (77 / 80 симв.):
+Быстрый устный счёт и головоломка с числами! Дуэли 1v1 онлайн, друзья и боты.
+
+ПОЛНОЕ ОПИСАНИЕ:
+В PlusDuel вы играете в математические дуэли 1 на 1, тренируете устный счёт и решаете числовые головоломки на скорость.
+
+В каждом раунде игроки получают одно целевое число и набор цифр. Нужно использовать каждую цифру ровно один раз, чтобы собрать точное выражение. Кто отправит верный ответ первым, тот забирает раунд. Партия занимает пару минут, так что удобно сыграть короткую дуэль онлайн или потренировать счёт офлайн.
+
+Как играть
+• Соберите целевое число, использовав все выданные цифры по одному разу.
+• Доступны знаки +, -, ×, ÷, скобки, степень (^), корень (√), факториал (!) и склейка цифр (например, 2 и 3 дают 23).
+• Расчёт идёт точно, без округления, а текущий результат формулы виден сразу во время набора.
+• Матч идёт до 3 побед из 5 раундов, а очки зависят от скорости и сложности задачи.
+• Если задача не поддаётся, можно взять пошаговую подсказку (2 шага). Таймер раунда при этом не прерывается.
+
+Режимы игры
+• Быстрый бой 1v1 (онлайн): матчи с реальными соперниками и общий рейтинг Elo.
+• Приватные комнаты: создайте комнату, отправьте другу короткий код и сыграйте друг против друга.
+• Дуэли с ботами (офлайн): 4 уровня сложности без интернета (Новичок, Золото, Мастер, Гроссмейстер).
+• Соло-тренировка (офлайн): бесконечный режим на серию верных ответов и матчи из 5 раундов на 6 уровнях сложности.
+
+Рейтинг и оформление
+• Звания по рейтингу Elo: Новичок, Клуб, Золото, Платина, Алмаз, Мастер и Гроссмейстер.
+• После каждого раунда игра показывает верное решение, чтобы было проще запоминать удачные ходы.
+• За победы вы получаете монеты и открываете в магазине стилей 6 цветовых акцентов и 3 формы клавиш.
+• Светлая тема «Бумага» и тёмная «Карбон», звуки нажатий, отключаемая вибрация и 5 языков интерфейса (русский, английский, испанский, китайский и арабский).
+
+Скачайте PlusDuel и проверьте свой устный счёт в первой математической дуэли.
+
+===================================================
+CONTACT
+===================================================
 Support email: nuraly2907@icloud.com
-Website: https://plusduel.onrender.com/
+Website: https://r1laun.github.io/

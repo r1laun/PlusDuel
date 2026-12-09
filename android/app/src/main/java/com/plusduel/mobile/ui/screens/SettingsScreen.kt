@@ -338,8 +338,8 @@ fun SettingsScreen(
                 Text(
                     text = AppStrings.tr(
                         lang,
-                        "Настройки, соло-рекорды, монеты и открытые темы хранятся локально на устройстве. Для показа нижнего баннера используется Google AdMob SDK (com.google.android.gms:play-services-ads), который может обрабатывать рекламный ID (AAID) и регион по IP согласно Политике Google. В онлайн-дуэлях сервер обрабатывает никнейм, игровой ID для рейтинга Elo и отправленные формулы.\nhttps://plusduel.onrender.com/privacy.html",
-                        "Settings, solo stats, coins, and unlocked styles are stored locally on your device. PlusDuel uses Google AdMob SDK (com.google.android.gms:play-services-ads) for bottom banner ads, which may process your Advertising ID (AAID), coarse IP location, and ad diagnostics under Google's Privacy Policy. In online duels, the server processes your nickname, player ID for Elo rankings, and submitted math expressions.\nhttps://plusduel.onrender.com/privacy.html"
+                        "Настройки, соло-рекорды, монеты и открытые темы хранятся локально на устройстве. Для показа баннеров в меню и рекламы после игры (при использовании подсказок) используется Google AdMob SDK (com.google.android.gms:play-services-ads), который может обрабатывать рекламный ID (AAID) и регион по IP согласно Политике Google. В онлайн-дуэлях сервер обрабатывает никнейм, игровой ID для рейтинга Elo и отправленные формулы.\nhttps://r1laun.github.io/plusduel-privacy.html",
+                        "Settings, solo stats, coins, and unlocked styles are stored locally on your device. PlusDuel uses Google AdMob SDK (com.google.android.gms:play-services-ads) for menu banner ads and optional post-game hint ads, which may process your Advertising ID (AAID), coarse IP location, and ad diagnostics under Google's Privacy Policy. In online duels, the server processes your nickname, player ID for Elo rankings, and submitted math expressions.\nhttps://r1laun.github.io/plusduel-privacy.html"
                     ),
                     color = colors.muted,
                     fontFamily = FontFamily.Monospace,
